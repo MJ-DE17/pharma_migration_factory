@@ -1,0 +1,25 @@
+bundle:
+  name: hackathon_de
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Unity Catalog catalog to write to
+    default: main
+  schema:
+    description: Your personal schema
+    default: your_name_schema
+
+targets:
+  practice:                # tonight, on a workspace you are allowed to use
+    mode: development
+    default: true
+    variables:
+      schema: practice_schema
+  hackathon:               # tomorrow
+    mode: development
+    variables:
+      catalog: main        # TODO: set from your hackathon workspace
+      schema: your_name_schema
