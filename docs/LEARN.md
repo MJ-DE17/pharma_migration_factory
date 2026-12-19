@@ -179,9 +179,9 @@ databricks current-user me -p hackathonn
 - **Job Run:** `https://dbc-a1adf718-02a7.cloud.databricks.com/?o=7474644116043573#job/1012457540720203/run/439912314243312`
 
 ## Where to Go Next
-- **Visual diagrams:** [docs/architecture.md](docs/architecture.md)
-- **Full table & widget deep dive:** [docs/DE-058_Complete_Walkthrough.md](docs/DE-058_Complete_Walkthrough.md)
-- **Timestamped proof log:** [docs/test_evidence.md](docs/test_evidence.md)
-- **5-minute demo script:** [submission/demo_script.md](submission/demo_script.md)
-- **Slide outline:** [submission/deck_outline.md](submission/deck_outline.md)
-- **Assumptions & formulas:** [docs/assumptions.md](docs/assumptions.md)
+- **Visual diagrams:** [architecture.md](architecture.md)
+- **Full table & widget deep dive:** [DE-058_Complete_Walkthrough.md](DE-058_Complete_Walkthrough.md)
+- **Timestamped proof log:** [test_evidence.md](test_evidence.md)
+- **5-minute demo script:** [../submission/demo_script.md](../submission/demo_script.md)
+- **Slide outline:** [../submission/deck_outline.md](../submission/deck_outline.md)
+- **Assumptions & formulas:** [assumptions.md](assumptions.md)

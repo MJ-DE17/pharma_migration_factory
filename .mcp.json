@@ -1,9 +1,0 @@
-{
-  "mcpServers": {
-    "databricks-sql": {
-      "type": "http",
-      "url": "https://${DATABRICKS_HOST}/api/2.0/mcp/sql",
-      "headers": { "Authorization": "Bearer ${DATABRICKS_TOKEN}" }
-    }
-  }
-}

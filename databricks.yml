@@ -6,7 +6,6 @@ sync:
     - _old_starter/**
     - data/**
     - .agents/**
-    - .agent/**
     - .git/**
     - .pytest_cache/**
 

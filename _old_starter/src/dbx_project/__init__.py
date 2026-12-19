@@ -1,1 +1,0 @@
-"""Medallion Databricks project package."""
