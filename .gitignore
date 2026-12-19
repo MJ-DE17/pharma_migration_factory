@@ -10,4 +10,5 @@ __pycache__/
 .ruff_cache/
 .venv/
 *.egg-info/
+old_starter/
 .env.example
