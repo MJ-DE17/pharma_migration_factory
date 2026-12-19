@@ -1,0 +1,11 @@
+dataset,batch_id,row_count,amount_total
+products,B001,120,24474.03
+products,B002,39,8803.1
+products,B003,30,6697.38
+products,B004,22,4028.62
+products,B005,14,2488.9
+sales_events,B001,600,12453224.3
+sales_events,B002,700,14088068.39
+sales_events,B003,800,15962936.3
+sales_events,B004,762,15972777.93
+sales_events,B005,665,13300194.08

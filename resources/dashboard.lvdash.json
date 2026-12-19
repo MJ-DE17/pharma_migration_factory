@@ -1,0 +1,2131 @@
+{
+  "datasets": [
+    {
+      "name": "ds_pipeline_health",
+      "displayName": "Pipeline Health & Balance",
+      "queryLines": [
+        "SELECT dataset, batch_id, manifest_status, ingest_attempts, bronze_rows, inserted, updated, quarantined, superseded_dup, superseded_stale, balanced, quarantine_rate FROM manasadevi_j.gold.gold_pipeline_health ORDER BY dataset, batch_id"
+      ],
+      "catalog": "manasadevi_j",
+      "schema": "pharma_migration"
+    },
+    {
+      "name": "ds_dq_by_rule",
+      "displayName": "Data Quality by Rule",
+      "queryLines": [
+        "SELECT rule_id, dataset, batch_id, checked, failed, ROUND(pass_rate * 100, 2) AS pass_rate_pct FROM manasadevi_j.pharma_migration.dq_results ORDER BY pass_rate_pct ASC, rule_id"
+      ],
+      "catalog": "manasadevi_j",
+      "schema": "pharma_migration"
+    },
+    {
+      "name": "ds_quarantine",
+      "displayName": "Quarantine by Rule & Batch",
+      "queryLines": [
+        "SELECT dataset, batch_id, rule_id, COUNT(*) AS quarantined_rows FROM manasadevi_j.silver.quarantine_records GROUP BY dataset, batch_id, rule_id ORDER BY quarantined_rows DESC"
+      ],
+      "catalog": "manasadevi_j",
+      "schema": "pharma_migration"
+    },
+    {
+      "name": "ds_recon_control",
+      "displayName": "Legacy Control Reconciliation",
+      "queryLines": [
+        "SELECT dataset, batch_id, source_rows, control_row_count, rows_diff, source_amount, control_amount, amount_diff, within_tolerance, rule_id FROM manasadevi_j.pharma_migration.recon_control ORDER BY dataset, batch_id"
+      ],
+      "catalog": "manasadevi_j",
+      "schema": "pharma_migration"
+    },
+    {
+      "name": "ds_exceptions",
+      "displayName": "Exceptions by Type & Priority",
+      "queryLines": [
+        "SELECT exception_id, dataset, batch_id, exception_type, rule_id, affected_records, ROUND(value_at_risk_usd, 2) AS value_at_risk_usd, risk_score, ROUND(priority, 2) AS priority, COALESCE(grounding_check, 'NOT_RUN') AS grounding_check, status FROM manasadevi_j.pharma_migration.exceptions ORDER BY priority DESC"
+      ],
+      "catalog": "manasadevi_j",
+      "schema": "pharma_migration"
+    },
+    {
+      "name": "ds_anomaly_scores",
+      "displayName": "Batch Anomaly Risk Scores",
+      "queryLines": [
+        "SELECT CONCAT(dataset, ' ', batch_id) AS dataset_batch, dataset, batch_id, risk_score, is_anomaly, CASE WHEN risk_score >= 70 THEN 'Critical (70+)' WHEN risk_score >= 40 THEN 'High (40-69)' WHEN risk_score >= 20 THEN 'Moderate (20-39)' ELSE 'Normal (<20)' END AS risk_tier FROM manasadevi_j.pharma_migration.anomaly_scores ORDER BY risk_score DESC"
+      ],
+      "catalog": "manasadevi_j",
+      "schema": "pharma_migration"
+    },
+    {
+      "name": "ds_scoring_eval",
+      "displayName": "Scoring Precision Recall F1",
+      "queryLines": [
+        "SELECT threshold, tp, fp, fn, tn, precision, recall, f1, selected FROM manasadevi_j.pharma_migration.scoring_eval ORDER BY threshold"
+      ],
+      "catalog": "manasadevi_j",
+      "schema": "pharma_migration"
+    },
+    {
+      "name": "ds_kpis",
+      "displayName": "Executive KPIs",
+      "queryLines": [
+        "SELECT (SELECT COUNT(*) FROM manasadevi_j.bronze.bronze_products) + (SELECT COUNT(*) FROM manasadevi_j.bronze.bronze_sales_events) AS total_bronze_rows, (SELECT COUNT(*) FROM manasadevi_j.gold.gold_dim_product) + (SELECT COUNT(*) FROM manasadevi_j.gold.gold_fact_sales) AS total_gold_rows, (SELECT COUNT(*) FROM manasadevi_j.silver.quarantine_records) AS total_quarantined, (SELECT COUNT(*) FROM manasadevi_j.pharma_migration.exceptions WHERE status = 'OPEN') AS open_exceptions, (SELECT ROUND(SUM(value_at_risk_usd), 2) FROM manasadevi_j.pharma_migration.exceptions WHERE status = 'OPEN') AS total_value_at_risk_usd"
+      ],
+      "catalog": "manasadevi_j",
+      "schema": "pharma_migration"
+    },
+    {
+      "name": "ds_freshness",
+      "displayName": "Delivery Freshness vs SLA",
+      "queryLines": [
+        "SELECT CONCAT(dataset, ' ', batch_id) AS dataset_batch, dataset, batch_id, sla_lag_minutes, ROUND((unix_timestamp(try_cast(actual_arrival_ts AS TIMESTAMP)) - unix_timestamp(try_cast(expected_arrival_ts AS TIMESTAMP))) / 60.0, 1) AS arrival_lag_min, CASE WHEN (unix_timestamp(try_cast(actual_arrival_ts AS TIMESTAMP)) - unix_timestamp(try_cast(expected_arrival_ts AS TIMESTAMP))) / 60.0 > sla_lag_minutes THEN 'SLA Breach' ELSE 'On Time' END AS sla_status FROM manasadevi_j.pharma_migration.ctl_delivery_schedule ORDER BY arrival_lag_min DESC"
+      ],
+      "catalog": "manasadevi_j",
+      "schema": "pharma_migration"
+    }
+  ],
+  "pages": [
+    {
+      "name": "page_health",
+      "displayName": "Pipeline Health & DQ",
+      "layout": [
+        {
+          "widget": {
+            "name": "hdr_health",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## Pipeline health & data quality\n",
+                    "**Red** critical / sales impact \u00b7 **Orange** high / product impact \u00b7 **Blue** moderate \u00b7 **Grey** normal\n"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_bronze",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    {
+                      "name": "max(total_bronze_rows)",
+                      "expression": "MAX(`total_bronze_rows`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Total bronze rows",
+                "description": "Raw rows landed (products + sales events)"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(total_bronze_rows)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_gold",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    {
+                      "name": "max(total_gold_rows)",
+                      "expression": "MAX(`total_gold_rows`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Total gold rows",
+                "description": "Curated rows (dim product + fact sales)"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(total_gold_rows)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_quar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    {
+                      "name": "max(total_quarantined)",
+                      "expression": "MAX(`total_quarantined`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Quarantined records",
+                "description": "Rows held back by DQ rules"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(total_quarantined)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "style": {
+                    "foreground": "#E8833A",
+                    "rules": [
+                      {
+                        "condition": {
+                          "operand": {
+                            "type": "data-value",
+                            "value": "0"
+                          },
+                          "operator": "="
+                        },
+                        "foreground": "#8A949E"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl_health",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_pipeline_health",
+                  "fields": [
+                    {
+                      "name": "dataset",
+                      "expression": "`dataset`"
+                    },
+                    {
+                      "name": "batch_id",
+                      "expression": "`batch_id`"
+                    },
+                    {
+                      "name": "manifest_status",
+                      "expression": "`manifest_status`"
+                    },
+                    {
+                      "name": "ingest_attempts",
+                      "expression": "`ingest_attempts`"
+                    },
+                    {
+                      "name": "bronze_rows",
+                      "expression": "`bronze_rows`"
+                    },
+                    {
+                      "name": "inserted",
+                      "expression": "`inserted`"
+                    },
+                    {
+                      "name": "updated",
+                      "expression": "`updated`"
+                    },
+                    {
+                      "name": "quarantined",
+                      "expression": "`quarantined`"
+                    },
+                    {
+                      "name": "superseded_dup",
+                      "expression": "`superseded_dup`"
+                    },
+                    {
+                      "name": "superseded_stale",
+                      "expression": "`superseded_stale`"
+                    },
+                    {
+                      "name": "balanced",
+                      "expression": "`balanced`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "Pipeline health, retries &amp; 5-term balance",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Bronze = inserted + updated + quarantined + duplicates + stale. Unbalanced batches in red, retries and quarantines in orange.",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "bandedRows": {
+                "enabled": true
+              },
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "dataset",
+                    "displayName": "Dataset"
+                  },
+                  {
+                    "fieldName": "batch_id",
+                    "displayName": "Batch"
+                  },
+                  {
+                    "fieldName": "manifest_status",
+                    "displayName": "Manifest status",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "FAIL"
+                            },
+                            "operator": "contains"
+                          },
+                          "foreground": "#C8333A",
+                          "fontWeight": 700
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "RETRY"
+                            },
+                            "operator": "contains"
+                          },
+                          "foreground": "#E8833A",
+                          "fontWeight": 700
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "ingest_attempts",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    },
+                    "displayName": "Ingest attempts",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "1"
+                            },
+                            "operator": ">"
+                          },
+                          "foreground": "#E8833A",
+                          "fontWeight": 700
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "bronze_rows",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    },
+                    "displayName": "Bronze rows"
+                  },
+                  {
+                    "fieldName": "inserted",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    },
+                    "displayName": "Inserted"
+                  },
+                  {
+                    "fieldName": "updated",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    },
+                    "displayName": "Updated"
+                  },
+                  {
+                    "fieldName": "quarantined",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    },
+                    "displayName": "Quarantined",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "0"
+                            },
+                            "operator": ">"
+                          },
+                          "foreground": "#E8833A",
+                          "fontWeight": 700
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "superseded_dup",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    },
+                    "displayName": "Duplicates",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "0"
+                            },
+                            "operator": ">"
+                          },
+                          "foreground": "#2375A8"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "superseded_stale",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    },
+                    "displayName": "Stale",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "0"
+                            },
+                            "operator": ">"
+                          },
+                          "foreground": "#2375A8"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "balanced",
+                    "format": {
+                      "type": "alias",
+                      "mappings": [
+                        {
+                          "value": "true",
+                          "alias": "Yes"
+                        },
+                        {
+                          "value": "false",
+                          "alias": "No"
+                        }
+                      ]
+                    },
+                    "displayName": "Balanced",
+                    "style": {
+                      "type": "basic",
+                      "foreground": "#8A949E",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "false"
+                            },
+                            "operator": "="
+                          },
+                          "foreground": "#FFFFFF",
+                          "backgroundColor": "#C8333A",
+                          "fontWeight": 700
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl_dq",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_dq_by_rule",
+                  "fields": [
+                    {
+                      "name": "rule_id",
+                      "expression": "`rule_id`"
+                    },
+                    {
+                      "name": "dataset",
+                      "expression": "`dataset`"
+                    },
+                    {
+                      "name": "batch_id",
+                      "expression": "`batch_id`"
+                    },
+                    {
+                      "name": "checked",
+                      "expression": "`checked`"
+                    },
+                    {
+                      "name": "failed",
+                      "expression": "`failed`"
+                    },
+                    {
+                      "name": "pass_rate_pct",
+                      "expression": "`pass_rate_pct`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "DQ pass rate by rule & batch",
+                "description": "Lowest pass rates first. Red < 90%, orange < 95%, blue < 100%."
+              },
+              "version": 2,
+              "bandedRows": {
+                "enabled": true
+              },
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "rule_id",
+                    "displayName": "Rule"
+                  },
+                  {
+                    "fieldName": "dataset",
+                    "displayName": "Dataset"
+                  },
+                  {
+                    "fieldName": "batch_id",
+                    "displayName": "Batch"
+                  },
+                  {
+                    "fieldName": "checked",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    },
+                    "displayName": "Rows checked"
+                  },
+                  {
+                    "fieldName": "failed",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    },
+                    "displayName": "Rows failed",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "0"
+                            },
+                            "operator": ">"
+                          },
+                          "foreground": "#E8833A",
+                          "fontWeight": 700
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "pass_rate_pct",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 2
+                      }
+                    },
+                    "displayName": "Pass rate",
+                    "formatTemplate": "{{ @formatted }}%",
+                    "style": {
+                      "type": "basic",
+                      "foreground": "#8A949E",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "90"
+                            },
+                            "operator": "<"
+                          },
+                          "foreground": "#FFFFFF",
+                          "backgroundColor": "#C8333A",
+                          "fontWeight": 700
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "95"
+                            },
+                            "operator": "<"
+                          },
+                          "foreground": "#FFFFFF",
+                          "backgroundColor": "#E8833A",
+                          "fontWeight": 700
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "100"
+                            },
+                            "operator": "<"
+                          },
+                          "foreground": "#2375A8",
+                          "fontWeight": 700
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_quar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_quarantine",
+                  "fields": [
+                    {
+                      "name": "dataset",
+                      "expression": "`dataset`"
+                    },
+                    {
+                      "name": "rule_id",
+                      "expression": "`rule_id`"
+                    },
+                    {
+                      "name": "sum(quarantined_rows)",
+                      "expression": "SUM(`quarantined_rows`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Quarantined rows by rule & dataset",
+                "description": "Red = sales events (sales impact), orange = products (product impact)"
+              },
+              "version": 3,
+              "mark": {
+                "layout": "stack"
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "rule_id",
+                  "axis": {
+                    "title": "DQ rule"
+                  },
+                  "displayName": "DQ rule",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(quarantined_rows)",
+                  "axis": {
+                    "title": "Quarantined rows"
+                  },
+                  "displayName": "Quarantined rows",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "dataset",
+                  "legend": {
+                    "position": "bottom"
+                  },
+                  "displayName": "Dataset",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "sales_events",
+                        "color": "#C8333A"
+                      },
+                      {
+                        "value": "products",
+                        "color": "#E8833A"
+                      }
+                    ]
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 11,
+            "width": 3,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "page_exceptions",
+      "displayName": "Exceptions, Risk & Recon",
+      "layout": [
+        {
+          "widget": {
+            "name": "hdr_exc",
+            "spec": {
+              "version": 1,
+              "widgetType": "text",
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## Exceptions, anomaly risk & reconciliation\n",
+                    "Anomaly threshold = **20**. **Red** critical / SLA breach \u00b7 **Orange** high \u00b7 **Blue** moderate \u00b7 **Grey** normal / on time\n"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_open_exc",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    {
+                      "name": "max(open_exceptions)",
+                      "expression": "MAX(`open_exceptions`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Open exceptions",
+                "description": "Exceptions with status OPEN"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(open_exceptions)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "style": {
+                    "foreground": "#C8333A",
+                    "rules": [
+                      {
+                        "condition": {
+                          "operand": {
+                            "type": "data-value",
+                            "value": "0"
+                          },
+                          "operator": "="
+                        },
+                        "foreground": "#8A949E"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_var",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    {
+                      "name": "max(total_value_at_risk_usd)",
+                      "expression": "MAX(`total_value_at_risk_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Value at risk (USD)",
+                "description": "Total USD exposure across open exceptions"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(total_value_at_risk_usd)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    },
+                    "currencyCode": "USD"
+                  },
+                  "formatTemplate": "{{ @formatted }}",
+                  "style": {
+                    "foreground": "#C8333A"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_anom",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_anomaly_scores",
+                  "fields": [
+                    {
+                      "name": "risk_tier",
+                      "expression": "`risk_tier`"
+                    },
+                    {
+                      "name": "dataset_batch",
+                      "expression": "`dataset_batch`"
+                    },
+                    {
+                      "name": "risk_score",
+                      "expression": "`risk_score`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Batch risk scores (anomaly threshold = 20)",
+                "description": "Highest-risk batches first, coloured by risk tier"
+              },
+              "version": 3,
+              "annotations": [
+                {
+                  "type": "horizontal-line",
+                  "encodings": {
+                    "type": "constant",
+                    "y": {
+                      "dataValue": "20",
+                      "dataType": "DOUBLE"
+                    },
+                    "color": {
+                      "value": "#2375A8"
+                    },
+                    "label": {
+                      "value": "Threshold 20"
+                    }
+                  }
+                }
+              ],
+              "mark": {
+                "layout": "stack"
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "dataset_batch",
+                  "axis": {
+                    "title": "Dataset batch",
+                    "labelAngle": 45
+                  },
+                  "displayName": "Dataset batch",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "risk_score",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "axis": {
+                    "title": "Risk score (0-100)"
+                  },
+                  "displayName": "Risk score",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "risk_tier",
+                  "legend": {
+                    "position": "bottom"
+                  },
+                  "displayName": "Risk tier",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Critical (70+)",
+                        "color": "#C8333A"
+                      },
+                      {
+                        "value": "High (40-69)",
+                        "color": "#E8833A"
+                      },
+                      {
+                        "value": "Moderate (20-39)",
+                        "color": "#2375A8"
+                      },
+                      {
+                        "value": "Normal (<20)",
+                        "color": "#8A949E"
+                      }
+                    ]
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_lag",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_freshness",
+                  "fields": [
+                    {
+                      "name": "sla_status",
+                      "expression": "`sla_status`"
+                    },
+                    {
+                      "name": "dataset_batch",
+                      "expression": "`dataset_batch`"
+                    },
+                    {
+                      "name": "arrival_lag_min",
+                      "expression": "`arrival_lag_min`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "Delivery freshness lag vs 120-min SLA",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Minutes late versus expected arrival; red bars breach SLA",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "annotations": [
+                {
+                  "type": "horizontal-line",
+                  "encodings": {
+                    "type": "constant",
+                    "y": {
+                      "dataValue": "120",
+                      "dataType": "DOUBLE"
+                    },
+                    "color": {
+                      "value": "#C8333A"
+                    },
+                    "label": {
+                      "value": "SLA 120 min"
+                    }
+                  }
+                }
+              ],
+              "mark": {
+                "layout": "stack"
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "dataset_batch",
+                  "axis": {
+                    "title": "Dataset batch",
+                    "labelAngle": 45
+                  },
+                  "displayName": "Dataset batch",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "arrival_lag_min",
+                  "axis": {
+                    "title": "Arrival lag (minutes)"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  },
+                  "displayName": "Arrival lag (min)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "sla_status",
+                  "legend": {
+                    "position": "bottom"
+                  },
+                  "displayName": "SLA status",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "SLA Breach",
+                        "color": "#C8333A"
+                      },
+                      {
+                        "value": "On Time",
+                        "color": "#8A949E"
+                      }
+                    ]
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 5,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl_exceptions",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_exceptions",
+                  "fields": [
+                    {
+                      "name": "exception_id",
+                      "expression": "`exception_id`"
+                    },
+                    {
+                      "name": "exception_type",
+                      "expression": "`exception_type`"
+                    },
+                    {
+                      "name": "rule_id",
+                      "expression": "`rule_id`"
+                    },
+                    {
+                      "name": "affected_records",
+                      "expression": "`affected_records`"
+                    },
+                    {
+                      "name": "value_at_risk_usd",
+                      "expression": "`value_at_risk_usd`"
+                    },
+                    {
+                      "name": "risk_score",
+                      "expression": "`risk_score`"
+                    },
+                    {
+                      "name": "priority",
+                      "expression": "`priority`"
+                    },
+                    {
+                      "name": "grounding_check",
+                      "expression": "`grounding_check`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`risk_score`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "Prioritized exceptions &amp; AI grounding",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Sorted by priority. Risk score: red 70+, orange 40-69, blue 20-39.",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "bandedRows": {
+                "enabled": true
+              },
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "exception_id",
+                    "displayName": "Exception ID"
+                  },
+                  {
+                    "fieldName": "exception_type",
+                    "displayName": "Type",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "DOWNSTREAM_DEPENDENCY"
+                            },
+                            "operator": "="
+                          },
+                          "foreground": "#C8333A",
+                          "fontWeight": 700
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "TRANSIENT_TECHNICAL"
+                            },
+                            "operator": "="
+                          },
+                          "foreground": "#8A949E"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "rule_id",
+                    "displayName": "Rule"
+                  },
+                  {
+                    "fieldName": "affected_records",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    },
+                    "displayName": "Affected records"
+                  },
+                  {
+                    "fieldName": "value_at_risk_usd",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 2
+                      }
+                    },
+                    "displayName": "Value at risk",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "1000000"
+                            },
+                            "operator": ">="
+                          },
+                          "foreground": "#C8333A",
+                          "fontWeight": 700
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "100000"
+                            },
+                            "operator": ">="
+                          },
+                          "foreground": "#E8833A",
+                          "fontWeight": 700
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "0"
+                            },
+                            "operator": "="
+                          },
+                          "foreground": "#8A949E"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "risk_score",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    },
+                    "displayName": "Risk score",
+                    "style": {
+                      "type": "basic",
+                      "foreground": "#8A949E",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "70"
+                            },
+                            "operator": ">="
+                          },
+                          "foreground": "#FFFFFF",
+                          "backgroundColor": "#C8333A",
+                          "fontWeight": 700
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "40"
+                            },
+                            "operator": ">="
+                          },
+                          "foreground": "#FFFFFF",
+                          "backgroundColor": "#E8833A",
+                          "fontWeight": 700
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "20"
+                            },
+                            "operator": ">="
+                          },
+                          "foreground": "#2375A8",
+                          "fontWeight": 700
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "priority",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    },
+                    "displayName": "Priority score"
+                  },
+                  {
+                    "fieldName": "grounding_check",
+                    "format": {
+                      "type": "alias",
+                      "mappings": [
+                        {
+                          "value": "NOT_RUN",
+                          "alias": "Not run"
+                        },
+                        {
+                          "value": "PASS",
+                          "alias": "Pass"
+                        },
+                        {
+                          "value": "FAIL",
+                          "alias": "Fail"
+                        }
+                      ]
+                    },
+                    "displayName": "AI grounding",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "FAIL"
+                            },
+                            "operator": "="
+                          },
+                          "foreground": "#FFFFFF",
+                          "backgroundColor": "#C8333A",
+                          "fontWeight": 700
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "PASS"
+                            },
+                            "operator": "="
+                          },
+                          "foreground": "#2375A8",
+                          "fontWeight": 700
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "NOT_RUN"
+                            },
+                            "operator": "="
+                          },
+                          "foreground": "#8A949E"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "OPEN"
+                            },
+                            "operator": "="
+                          },
+                          "foreground": "#E8833A",
+                          "fontWeight": 700
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "RESOLVED"
+                            },
+                            "operator": "="
+                          },
+                          "foreground": "#8A949E"
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "rowOrder": [
+                  {
+                    "by": "column",
+                    "field": {
+                      "index": 5
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl_recon_ctrl",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_recon_control",
+                  "fields": [
+                    {
+                      "name": "dataset",
+                      "expression": "`dataset`"
+                    },
+                    {
+                      "name": "batch_id",
+                      "expression": "`batch_id`"
+                    },
+                    {
+                      "name": "source_rows",
+                      "expression": "`source_rows`"
+                    },
+                    {
+                      "name": "control_row_count",
+                      "expression": "`control_row_count`"
+                    },
+                    {
+                      "name": "rows_diff",
+                      "expression": "`rows_diff`"
+                    },
+                    {
+                      "name": "amount_diff",
+                      "expression": "`amount_diff`"
+                    },
+                    {
+                      "name": "within_tolerance",
+                      "expression": "`within_tolerance`"
+                    },
+                    {
+                      "name": "rule_id",
+                      "expression": "`rule_id`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Legacy control totals reconciliation",
+                "description": "Source vs legacy control file; out-of-tolerance batches in red"
+              },
+              "version": 2,
+              "bandedRows": {
+                "enabled": true
+              },
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "dataset",
+                    "displayName": "Dataset"
+                  },
+                  {
+                    "fieldName": "batch_id",
+                    "displayName": "Batch"
+                  },
+                  {
+                    "fieldName": "source_rows",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    },
+                    "displayName": "Source rows"
+                  },
+                  {
+                    "fieldName": "control_row_count",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    },
+                    "displayName": "Control rows"
+                  },
+                  {
+                    "fieldName": "rows_diff",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 0
+                      }
+                    },
+                    "displayName": "Row diff",
+                    "style": {
+                      "type": "basic",
+                      "foreground": "#8A949E",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "0"
+                            },
+                            "operator": "!="
+                          },
+                          "foreground": "#C8333A",
+                          "fontWeight": 700
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "amount_diff",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 2
+                      }
+                    },
+                    "displayName": "Amount diff",
+                    "style": {
+                      "type": "basic",
+                      "foreground": "#8A949E",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "0"
+                            },
+                            "operator": "!="
+                          },
+                          "foreground": "#E8833A",
+                          "fontWeight": 700
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "within_tolerance",
+                    "format": {
+                      "type": "alias",
+                      "mappings": [
+                        {
+                          "value": "true",
+                          "alias": "Yes"
+                        },
+                        {
+                          "value": "false",
+                          "alias": "No"
+                        }
+                      ]
+                    },
+                    "displayName": "Within tolerance",
+                    "style": {
+                      "type": "basic",
+                      "foreground": "#8A949E",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "false"
+                            },
+                            "operator": "="
+                          },
+                          "foreground": "#FFFFFF",
+                          "backgroundColor": "#C8333A",
+                          "fontWeight": 700
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "rule_id",
+                    "displayName": "Rule"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "tbl_scoring_eval",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_scoring_eval",
+                  "fields": [
+                    {
+                      "name": "threshold",
+                      "expression": "`threshold`"
+                    },
+                    {
+                      "name": "tp",
+                      "expression": "`tp`"
+                    },
+                    {
+                      "name": "fp",
+                      "expression": "`fp`"
+                    },
+                    {
+                      "name": "fn",
+                      "expression": "`fn`"
+                    },
+                    {
+                      "name": "tn",
+                      "expression": "`tn`"
+                    },
+                    {
+                      "name": "precision",
+                      "expression": "`precision`"
+                    },
+                    {
+                      "name": "recall",
+                      "expression": "`recall`"
+                    },
+                    {
+                      "name": "f1",
+                      "expression": "`f1`"
+                    },
+                    {
+                      "name": "selected",
+                      "expression": "`selected`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Anomaly scoring evaluation (60 batches)",
+                "description": "Precision / recall / F1 by threshold; selected threshold highlighted in blue"
+              },
+              "version": 2,
+              "bandedRows": {
+                "enabled": true
+              },
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "threshold",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    },
+                    "displayName": "Threshold"
+                  },
+                  {
+                    "fieldName": "tp",
+                    "displayName": "True pos."
+                  },
+                  {
+                    "fieldName": "fp",
+                    "displayName": "False pos.",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "0"
+                            },
+                            "operator": ">"
+                          },
+                          "foreground": "#E8833A"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "fn",
+                    "displayName": "False neg.",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "0"
+                            },
+                            "operator": ">"
+                          },
+                          "foreground": "#C8333A",
+                          "fontWeight": 700
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "tn",
+                    "displayName": "True neg."
+                  },
+                  {
+                    "fieldName": "precision",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    },
+                    "displayName": "Precision"
+                  },
+                  {
+                    "fieldName": "recall",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    },
+                    "displayName": "Recall"
+                  },
+                  {
+                    "fieldName": "f1",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    },
+                    "displayName": "F1"
+                  },
+                  {
+                    "fieldName": "selected",
+                    "format": {
+                      "type": "alias",
+                      "mappings": [
+                        {
+                          "value": "true",
+                          "alias": "Selected"
+                        },
+                        {
+                          "value": "false",
+                          "alias": "\u2013"
+                        }
+                      ]
+                    },
+                    "displayName": "Selected",
+                    "style": {
+                      "type": "basic",
+                      "foreground": "#8A949E",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "true"
+                            },
+                            "operator": "="
+                          },
+                          "foreground": "#FFFFFF",
+                          "backgroundColor": "#2375A8",
+                          "fontWeight": 700
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 16,
+            "width": 3,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#EEF0F2",
+        "dark": "#0B1620"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FCFCFD",
+        "dark": "#14212B"
+      },
+      "widgetBorderColor": {
+        "light": "#FCFCFD",
+        "dark": "#14212B"
+      },
+      "selectionColor": {
+        "light": "#0B5C7D",
+        "dark": "#38BDF8"
+      },
+      "visualizationColors": [
+        "#2375A8",
+        "#E8833A",
+        "#C8333A",
+        "#8A949E",
+        "#15AFDD",
+        "#52A870"
+      ],
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED",
+      "widgetCornerRadius": 8,
+      "widgetShadow": 5,
+      "fontSettings": {
+        "base": {
+          "fontFamily": "Inter",
+          "fontColor": {
+            "light": "#101828",
+            "dark": "#F1F5F9"
+          }
+        }
+      },
+      "visualizationColorMappings": [
+        {
+          "value": "sales_events",
+          "color": "#C8333A"
+        },
+        {
+          "value": "products",
+          "color": "#E8833A"
+        },
+        {
+          "value": "SLA Breach",
+          "color": "#C8333A"
+        },
+        {
+          "value": "On Time",
+          "color": "#8A949E"
+        },
+        {
+          "value": "Critical (70+)",
+          "color": "#C8333A"
+        },
+        {
+          "value": "High (40-69)",
+          "color": "#E8833A"
+        },
+        {
+          "value": "Moderate (20-39)",
+          "color": "#2375A8"
+        },
+        {
+          "value": "Normal (<20)",
+          "color": "#8A949E"
+        }
+      ]
+    },
+    "applyModeEnabled": false
+  }
+}

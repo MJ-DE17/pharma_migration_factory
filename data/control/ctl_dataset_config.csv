@@ -1,0 +1,3 @@
+dataset,source_system,format,business_key,change_ts_col,landing_path,sla_lag_minutes,criticality_weight
+products,erp,csv,product_id,last_modified,landing/erp/products,120,1.0
+sales_events,distributor,json,event_id,updated_at,landing/distributor/sales_events,120,1.5

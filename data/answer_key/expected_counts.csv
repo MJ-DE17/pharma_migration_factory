@@ -1,0 +1,11 @@
+dataset,batch_id,bronze_rows,inserted,updated,quarantined,superseded_dup,superseded_stale,balanced
+products,B001,120,120,0,0,0,0,True
+sales_events,B001,600,600,0,0,0,0,True
+products,B002,39,10,25,2,2,0,True
+sales_events,B002,700,700,0,0,0,0,True
+products,B003,28,8,15,5,0,0,True
+sales_events,B003,800,765,0,35,0,0,True
+products,B004,22,6,12,3,0,1,True
+sales_events,B004,762,734,0,16,12,0,True
+products,B005,14,4,10,0,0,0,True
+sales_events,B005,665,640,10,10,0,5,True

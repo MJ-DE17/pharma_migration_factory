@@ -1,0 +1,22 @@
+fault_id,dataset,batch_id,description,expected_exception_type,affected_rows
+F4,products,B002,product_name missing (completeness),SOURCE_DATA,2
+F9,products,B002,exact duplicate rows inside the file,SOURCE_DATA,2
+F4,products,B003,expiry_date earlier than mfg_date,SOURCE_DATA,5
+F4,products,B004,"unit_price negative, zero or null",SOURCE_DATA,3
+F3,products,B004,stale out-of-order row (older last_modified than silver),SOURCE_DATA,1
+F8,products,B003,legacy control total says 2 more rows than delivered,SOURCE_DATA,2
+F2,sales_events,B003,"new column `channel` appears (schema evolution), present in all 800 rows",SOURCE_DATA,800
+F4,sales_events,B003,negative quantity,SOURCE_DATA,12
+F4,sales_events,B003,unparseable event_ts,SOURCE_DATA,8
+F5,sales_events,B003,product_id not in product master (orphan),DOWNSTREAM_DEPENDENCY,15
+F3,sales_events,B004,late-arriving events whose event_ts belongs to the B002 window,SOURCE_DATA,40
+F9,sales_events,B004,exact duplicate event rows inside the file,SOURCE_DATA,12
+F4,sales_events,B004,malformed license_no,SOURCE_DATA,10
+F4,sales_events,B004,amount does not equal quantity x unit_price,SOURCE_DATA,6
+F6,sales_events,B004,file delivered about 26 hours after expected time (freshness breach),DOWNSTREAM_DEPENDENCY,762
+F5,sales_events,B005,product_id not in product master (orphan),DOWNSTREAM_DEPENDENCY,10
+F3,sales_events,B005,"10 legitimate corrections of B003 events (newer updated_at, must update)",SOURCE_DATA,10
+F3,sales_events,B005,"5 stale updates of B003 events (older updated_at, must NOT overwrite)",SOURCE_DATA,5
+F1,sales_events,B006,byte-identical re-delivery of B002 under a new file name,SOURCE_DATA,700
+F7,sales_events,B002,simulated transient read error on first attempt (see control/fault_injection.csv),TRANSIENT_TECHNICAL,0
+F8,sales_events,B005,legacy control amount is 18450.75 higher than delivered,SOURCE_DATA,0

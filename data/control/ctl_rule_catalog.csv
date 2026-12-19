@@ -1,0 +1,17 @@
+rule_id,dataset,rule_type,description,valid_expression,severity,on_fail,exception_type_on_fail
+PRD_001,products,completeness,product_id present,product_id IS NOT NULL AND trim(product_id) <> '',HIGH,QUARANTINE,SOURCE_DATA
+PRD_002,products,completeness,product_name present,product_name IS NOT NULL AND trim(product_name) <> '',MEDIUM,QUARANTINE,SOURCE_DATA
+PRD_003,products,validity,unit_price positive,unit_price IS NOT NULL AND unit_price > 0,HIGH,QUARANTINE,SOURCE_DATA
+PRD_004,products,validity,expiry after manufacture,try_cast(expiry_date AS DATE) > try_cast(mfg_date AS DATE),HIGH,QUARANTINE,SOURCE_DATA
+PRD_005,products,uniqueness,one row per product_id per batch (latest wins),rn = 1,LOW,SUPERSEDE,SOURCE_DATA
+SAL_001,sales_events,completeness,event_id present,event_id IS NOT NULL,HIGH,QUARANTINE,SOURCE_DATA
+SAL_002,sales_events,validity,quantity positive,quantity > 0,HIGH,QUARANTINE,SOURCE_DATA
+SAL_003,sales_events,validity,event_ts parseable,try_cast(event_ts AS TIMESTAMP) IS NOT NULL,HIGH,QUARANTINE,SOURCE_DATA
+SAL_004,sales_events,validity,license_no pattern,license_no RLIKE '^DL-[A-Z]{2}-[0-9]{6}$',MEDIUM,QUARANTINE,SOURCE_DATA
+SAL_005,sales_events,referential,product_id exists in product master,product_id IN (SELECT product_id FROM silver_products),HIGH,QUARANTINE,DOWNSTREAM_DEPENDENCY
+SAL_006,sales_events,validity,amount equals quantity x unit_price (tolerance 0.05),abs(amount - quantity * unit_price) <= 0.05,MEDIUM,QUARANTINE,SOURCE_DATA
+SAL_007,sales_events,uniqueness,one row per event_id per batch (latest updated_at wins),rn = 1,LOW,SUPERSEDE,SOURCE_DATA
+SCH_001,sales_events,schema,no unexpected columns (new columns are logged and evolved after approval),schema_matches_expected,MEDIUM,WARN,SOURCE_DATA
+FRS_001,all,freshness,arrival lag within sla_lag_minutes,arrival_lag_min <= sla_lag_minutes,HIGH,WARN,DOWNSTREAM_DEPENDENCY
+REC_001,all,reconciliation,delivered row count equals legacy control row_count,source_rows = control_row_count,HIGH,WARN,SOURCE_DATA
+REC_002,all,reconciliation,amount total within 0.5 percent of legacy control,abs(amount_total - control_amount) <= 0.005 * control_amount,HIGH,WARN,SOURCE_DATA

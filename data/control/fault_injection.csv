@@ -1,0 +1,2 @@
+fault_id,dataset,batch_id,step,behaviour,fail_attempts,message
+F7,sales_events,B002,ingest,raise_transient_error,1,Simulated transient storage read timeout

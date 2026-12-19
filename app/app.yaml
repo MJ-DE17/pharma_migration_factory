@@ -1,0 +1,18 @@
+command:
+  - "streamlit"
+  - "run"
+  - "app.py"
+
+env:
+  - name: WAREHOUSE_ID
+    valueFrom: sql-warehouse
+  - name: CATALOG
+    value: "manasadevi_j"
+  - name: CONTROL_SCHEMA
+    value: "pharma_migration"
+  - name: BRONZE_SCHEMA
+    value: "bronze"
+  - name: SILVER_SCHEMA
+    value: "silver"
+  - name: GOLD_SCHEMA
+    value: "gold"

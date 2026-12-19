@@ -1,0 +1,46 @@
+# Declarative Automation Bundle definition for hackathon.
+# See https://docs.databricks.com/dev-tools/bundles/index.html for documentation.
+bundle:
+  name: Historical Data Migration Factory (Pharmaceuticals)
+  uuid: 798edd35-cc5f-46dd-af20-f54683304140
+
+include:
+  - resources/*.yml
+
+artifacts:
+  python_artifact:
+    type: whl
+    build: uv build --wheel
+
+variables:
+  catalog:
+    description: Unity Catalog catalog to use
+  schema:
+    description: Unity Catalog schema to use
+  secret_scope:
+    description: Databricks secret scope name
+
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace:
+      host: https://diggibyte.databricks.com
+    variables:
+      catalog: manasadevi_j  
+      schema: pharma_migration
+      secret_scope: REPLACE_DEV_SECRET_SCOPE
+  prod:
+    mode: production
+    workspace:
+      host: https://diggibyte.databricks.com
+      root_path: /Workspace/Users/manasadevi.j@diggibyte.com/.bundle/${bundle.name}/${bundle.target}
+    run_as:
+      user_name: manasadevi.j@diggibyte.com
+    variables:
+      catalog: manasadevi_j
+      schema: pharma_migration
+      secret_scope: REPLACE_PROD_SECRET_SCOPE
+    permissions:
+      - user_name: manasadevi.j@diggibyte.com
+        level: CAN_MANAGE

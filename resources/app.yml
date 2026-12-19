@@ -1,0 +1,13 @@
+# Databricks App resource for DE-058 Pharma Migration Operations Console
+# Docs: https://docs.databricks.com/en/dev-tools/bundles/resources.html#app
+resources:
+  apps:
+    pharma_migration_ops:
+      name: pharma-migration-ops
+      description: "DE-058 Operations Console: exceptions, AI grounding review, DRY_RUN approvals, record trace"
+      source_code_path: ../app
+      resources:
+        - name: sql-warehouse
+          sql_warehouse:
+            id: ${var.warehouse_id}
+            permission: CAN_USE

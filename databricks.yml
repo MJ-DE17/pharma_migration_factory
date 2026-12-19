@@ -1,25 +1,52 @@
 bundle:
-  name: hackathon_de
+  name: pharma_migration_factory
+
+sync:
+  exclude:
+    - _old_starter/**
+    - data/**
+    - .agents/**
+    - .agent/**
+    - .git/**
+    - .pytest_cache/**
 
 include:
   - resources/*.yml
 
 variables:
   catalog:
-    description: Unity Catalog catalog to write to
-    default: main
-  schema:
-    description: Your personal schema
-    default: your_name_schema
+    description: Unity Catalog name for all project schemas and tables
+    default: manasadevi_j
+  control_schema:
+    description: Control, manifest, volume, DQ, recon, anomaly, exception, and audit schema
+    default: pharma_migration
+  bronze_schema:
+    description: Raw append-only Bronze tables schema
+    default: bronze
+  silver_schema:
+    description: Deduplicated, validated Silver tables and quarantine schema
+    default: silver
+  gold_schema:
+    description: Curated Gold dimension, fact, and reporting views schema
+    default: gold
+  volume_root:
+    description: Root path inside UC volume containing control/ and landing/
+    default: /Volumes/manasadevi_j/pharma_migration/raw_data/data
+  warehouse_id:
+    description: Serverless SQL warehouse ID for app/CLI queries
+    default: af4e40081cabf387
+  ai_model:
+    description: Default Databricks-hosted model for incident explanation
+    default: system.ai.claude-sonnet-5-5
 
 targets:
-  practice:                # tonight, on a workspace you are allowed to use
+  practice:
     mode: development
+    workspace:
+      host: https://diggibyte.databricks.com
+
+  hackathon:
     default: true
-    variables:
-      schema: practice_schema
-  hackathon:               # tomorrow
     mode: development
-    variables:
-      catalog: main        # TODO: set from your hackathon workspace
-      schema: your_name_schema
+    workspace:
+      host: https://diggibyte.databricks.com

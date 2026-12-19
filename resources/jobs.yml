@@ -1,45 +1,158 @@
+# Lakeflow Job definition for DE-058 Pharma Historical Data Migration Factory
+# Docs: https://docs.databricks.com/en/dev-tools/bundles/index.html
+# Retries: https://docs.databricks.com/en/jobs/configure-job.html
 resources:
   jobs:
-    pipeline_cost_job:
-      name: hackathon_pipeline_cost_job
+    pharma_migration_job:
+      name: pharma_migration_factory_job
       max_concurrent_runs: 1
+
       parameters:
         - name: catalog
           default: ${var.catalog}
-        - name: schema
-          default: ${var.schema}
+        - name: control_schema
+          default: ${var.control_schema}
+        - name: bronze_schema
+          default: ${var.bronze_schema}
+        - name: silver_schema
+          default: ${var.silver_schema}
+        - name: gold_schema
+          default: ${var.gold_schema}
+        - name: volume_root
+          default: ${var.volume_root}
+        - name: ai_model
+          default: ${var.ai_model}
+
       tasks:
-        - task_key: config
+        - task_key: setup
           notebook_task:
-            notebook_path: ../src/00_config.py
-        - task_key: generate_data
-          depends_on: [{task_key: config}]
+            notebook_path: ../src/00_setup.ipynb
+            base_parameters:
+              catalog: ${var.catalog}
+              control_schema: ${var.control_schema}
+              bronze_schema: ${var.bronze_schema}
+              silver_schema: ${var.silver_schema}
+              gold_schema: ${var.gold_schema}
+              volume_root: ${var.volume_root}
+
+        - task_key: load_data
+          depends_on:
+            - task_key: setup
           notebook_task:
-            notebook_path: ../src/01_generate_data.py
-        - task_key: bronze
-          depends_on: [{task_key: generate_data}]
+            notebook_path: ../src/01_load_data.ipynb
+            base_parameters:
+              catalog: ${var.catalog}
+              control_schema: ${var.control_schema}
+              bronze_schema: ${var.bronze_schema}
+              silver_schema: ${var.silver_schema}
+              gold_schema: ${var.gold_schema}
+              volume_root: ${var.volume_root}
+
+        - task_key: profile
+          depends_on:
+            - task_key: load_data
+          notebook_task:
+            notebook_path: ../src/02_profile.ipynb
+            base_parameters:
+              catalog: ${var.catalog}
+              control_schema: ${var.control_schema}
+              bronze_schema: ${var.bronze_schema}
+              silver_schema: ${var.silver_schema}
+              gold_schema: ${var.gold_schema}
+              volume_root: ${var.volume_root}
+
+        - task_key: bronze_ingest
+          depends_on:
+            - task_key: profile
           max_retries: 2
-          min_retry_interval_millis: 60000
+          min_retry_interval_millis: 15000
+          retry_on_timeout: false
           notebook_task:
-            notebook_path: ../src/02_bronze.py
-        - task_key: silver
-          depends_on: [{task_key: bronze}]
-          max_retries: 2
-          min_retry_interval_millis: 60000
+            notebook_path: ../src/03_bronze_ingest.ipynb
+            base_parameters:
+              catalog: ${var.catalog}
+              control_schema: ${var.control_schema}
+              bronze_schema: ${var.bronze_schema}
+              silver_schema: ${var.silver_schema}
+              gold_schema: ${var.gold_schema}
+              volume_root: ${var.volume_root}
+
+        - task_key: silver_merge
+          depends_on:
+            - task_key: bronze_ingest
           notebook_task:
-            notebook_path: ../src/03_silver.sql
-        - task_key: gold
-          depends_on: [{task_key: silver}]
-          max_retries: 2
-          min_retry_interval_millis: 60000
+            notebook_path: ../src/04_silver_merge.ipynb
+            base_parameters:
+              catalog: ${var.catalog}
+              control_schema: ${var.control_schema}
+              bronze_schema: ${var.bronze_schema}
+              silver_schema: ${var.silver_schema}
+              gold_schema: ${var.gold_schema}
+              volume_root: ${var.volume_root}
+
+        - task_key: gold_build
+          depends_on:
+            - task_key: silver_merge
           notebook_task:
-            notebook_path: ../src/04_gold.sql
-        - task_key: ai_summary
-          depends_on: [{task_key: gold}]
-          max_retries: 1
+            notebook_path: ../src/05_gold_build.ipynb
+            base_parameters:
+              catalog: ${var.catalog}
+              control_schema: ${var.control_schema}
+              bronze_schema: ${var.bronze_schema}
+              silver_schema: ${var.silver_schema}
+              gold_schema: ${var.gold_schema}
+              volume_root: ${var.volume_root}
+
+        - task_key: dq_reconcile
+          depends_on:
+            - task_key: gold_build
           notebook_task:
-            notebook_path: ../src/05_ai_summary.py
-        - task_key: validation
-          depends_on: [{task_key: ai_summary}]
+            notebook_path: ../src/06_dq_reconcile.ipynb
+            base_parameters:
+              catalog: ${var.catalog}
+              control_schema: ${var.control_schema}
+              bronze_schema: ${var.bronze_schema}
+              silver_schema: ${var.silver_schema}
+              gold_schema: ${var.gold_schema}
+              volume_root: ${var.volume_root}
+
+        - task_key: exceptions_scoring
+          depends_on:
+            - task_key: dq_reconcile
           notebook_task:
-            notebook_path: ../src/06_validation.sql
+            notebook_path: ../src/07_exceptions_scoring.ipynb
+            base_parameters:
+              catalog: ${var.catalog}
+              control_schema: ${var.control_schema}
+              bronze_schema: ${var.bronze_schema}
+              silver_schema: ${var.silver_schema}
+              gold_schema: ${var.gold_schema}
+              volume_root: ${var.volume_root}
+
+        - task_key: ai_incident
+          depends_on:
+            - task_key: exceptions_scoring
+          notebook_task:
+            notebook_path: ../src/08_ai_incident.ipynb
+            base_parameters:
+              catalog: ${var.catalog}
+              control_schema: ${var.control_schema}
+              bronze_schema: ${var.bronze_schema}
+              silver_schema: ${var.silver_schema}
+              gold_schema: ${var.gold_schema}
+              volume_root: ${var.volume_root}
+              ai_model: ${var.ai_model}
+              max_ai_calls: "3"
+
+        - task_key: validation_trace
+          depends_on:
+            - task_key: ai_incident
+          notebook_task:
+            notebook_path: ../src/09_validation_trace.ipynb
+            base_parameters:
+              catalog: ${var.catalog}
+              control_schema: ${var.control_schema}
+              bronze_schema: ${var.bronze_schema}
+              silver_schema: ${var.silver_schema}
+              gold_schema: ${var.gold_schema}
+              volume_root: ${var.volume_root}

@@ -13,4 +13,4 @@ Catalog and schema come ONLY from bundle variables / job parameters. Never hard-
    comment the why, descriptive names, a check cell with row counts at the end.
 5. Idempotent writes (CREATE OR REPLACE / MERGE). Re-running must be safe.
 6. Never print or commit secrets. Log assumptions in docs/assumptions.md.
-7. After any change: ./dev.sh validate, then deploy, then run.
+7. After any change: validate with `scripts/validate.sh dev` (or `databricks bundle validate -t dev` in `hackathon/`), then deploy, then run.

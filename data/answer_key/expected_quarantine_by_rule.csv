@@ -1,0 +1,10 @@
+dataset,batch_id,rule_id,quarantined
+products,B002,PRD_002,2
+products,B003,PRD_004,5
+sales_events,B003,SAL_005,15
+sales_events,B003,SAL_002,12
+sales_events,B003,SAL_003,8
+products,B004,PRD_003,3
+sales_events,B004,SAL_004,10
+sales_events,B004,SAL_006,6
+sales_events,B005,SAL_005,10

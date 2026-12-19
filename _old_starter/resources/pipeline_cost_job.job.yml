@@ -1,0 +1,45 @@
+resources:
+  jobs:
+    pipeline_cost_job:
+      name: hackathon_pipeline_cost_job
+      max_concurrent_runs: 1
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: schema
+          default: ${var.schema}
+      tasks:
+        - task_key: config
+          notebook_task:
+            notebook_path: ../src/00_config.ipynb
+        - task_key: generate_data
+          depends_on: [{task_key: config}]
+          notebook_task:
+            notebook_path: ../src/01_generate_data.ipynb
+        - task_key: bronze
+          depends_on: [{task_key: generate_data}]
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          notebook_task:
+            notebook_path: ../src/02_bronze.ipynb
+        - task_key: silver
+          depends_on: [{task_key: bronze}]
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          notebook_task:
+            notebook_path: ../src/03_silver.ipynb
+        - task_key: gold
+          depends_on: [{task_key: silver}]
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          notebook_task:
+            notebook_path: ../src/04_gold.ipynb
+        - task_key: ai_summary
+          depends_on: [{task_key: gold}]
+          max_retries: 1
+          notebook_task:
+            notebook_path: ../src/05_ai_summary.ipynb
+        - task_key: validation
+          depends_on: [{task_key: ai_summary}]
+          notebook_task:
+            notebook_path: ../src/06_validation.ipynb

@@ -1,0 +1,10 @@
+# AI/BI Dashboard resource for DE-058 Pharma Historical Data Migration Factory
+# Docs: https://docs.databricks.com/en/dev-tools/bundles/resources.html#dashboard
+resources:
+  dashboards:
+    pharma_migration_dashboard:
+      display_name: "DE-058 Pharma Migration Factory"
+      file_path: ./dashboard.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ${var.control_schema}
